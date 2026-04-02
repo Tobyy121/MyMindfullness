@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MindSpace App</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body { margin:0; font-family:'Segoe UI',sans-serif; background:#eef3f1; }
+header { background:linear-gradient(135deg,#9dc5bb,#6fa89b); color:white; text-align:center; padding:30px; }
+nav { display:flex; justify-content:space-around; background:white; padding:15px; }
+nav button { background:none; border:none; font-weight:bold; color:#6fa89b; cursor:pointer; }
+.container { padding:20px; max-width:1000px; margin:auto; }
+.card { background:white; padding:20px; border-radius:15px; margin-bottom:20px; }
+button.primary { background:#6fa89b; color:white; border:none; padding:10px 20px; border-radius:20px; cursor:pointer; }
+textarea,input,select { width:100%; padding:10px; margin:5px 0; border-radius:10px; border:1px solid #ccc; }
+.hidden { display:none; }
+.friend { display:flex; justify-content:space-between; margin:5px 0; }
+.timer { font-size:2em; text-align:center; margin:20px; }
+.mood-icon { font-size:4rem; text-align:center; }
+</style>
+</head>
+
+<body>
+<header>
+<h1>MindSpace</h1>
+<p>Calm • Focus • Reflect</p>
+</header>
+
+<nav id="navbar">
+<button onclick="showPage('home')">Home</button>
+<button onclick="showPage('journal')">Journal</button>
+<button onclick="showPage('mood')">Mood</button>
+<button onclick="showPage('breathing')">Breathe</button>
+<button onclick="showPage('audio')">Audio</button>
+<button onclick="showPage('friends')">Friends</button>
+<button onclick="logout()">Logout</button>
+</nav>
+
+<div class="container">
+
+<!-- LOGIN -->
+<div id="login" class="page">
+<div class="card">
+<h2>Login</h2>
+<input id="username" placeholder="Username">
+<button class="primary" onclick="login()">Enter</button>
+</div>
+</div>
+
+<!-- HOME -->
+<div id="home" class="page hidden">
+<div class="card">
+<h2 id="welcome"></h2>
+<p>Your safe space 💚</p>
+</div>
+</div>
+
+<!-- JOURNAL -->
+<div id="journal" class="page hidden">
+<div class="card">
+<h2>Journal</h2>
+<select id="starter">
+<option>I feel...</option>
+<option>Today I am grateful for...</option>
+<option>Something on my mind is...</option>
+<option>I want to improve...</option>
+</select>
+<textarea id="journalText"></textarea>
+<button class="primary" onclick="saveJournal()">Save</button>
+<button onclick="aiHelp()">AI Help</button>
+<p id="aiOutput"></p>
+</div>
+<div class="card"><ul id="entries"></ul></div>
+</div>
+
+<!-- MOOD -->
+<div id="mood" class="page hidden">
+<div class="card">
+<h2>Mood</h2>
+<div class="mood-icon" id="moodIcon">😊</div>
+<button onclick="changeMood(-1)">⬅</button>
+<button onclick="changeMood(1)">➡</button>
+<button class="primary" onclick="lockMood()">Save Mood</button>
+</div>
+<div class="card">
+<canvas id="chart"></canvas>
+</div>
+</div>
+
+<!-- BREATHING -->
+<div id="breathing" class="page hidden">
+<div class="card">
+<h2>Breathing</h2>
+<div class="timer" id="timer">4</div>
+<button class="primary" onclick="startBreathing()">Start</button>
+</div>
+</div>
+
+<!-- AUDIO -->
+<div id="audio" class="page hidden">
+<div class="card">
+<button onclick="playAudio('meditation')">Meditation</button>
+<button onclick="playAudio('nature')">Nature</button>
+<button onclick="playAudio('rain')">Rain</button>
+<button onclick="stopAudio()">Stop</button>
+</div>
+</div>
+
+<!-- FRIENDS -->
+<div id="friends" class="page hidden">
+<div class="card">
+<input id="friendInput" placeholder="Username">
+<button onclick="sendRequest()">Add</button>
+</div>
+<div class="card"><div id="requests"></div></div>
+<div class="card"><div id="friendsList"></div></div>
+</div>
+
+</div>
+
+<script>
+let currentUser=null;
+
+function showPage(id){ if(!currentUser && id!=='login') id='login'; document.querySelectorAll('.page').forEach(p=>p.classList.add('hidden')); document.getElementById(id).classList.remove('hidden'); }
+
+function login(){ let name=username.value; if(!name) return; currentUser=name; let users=JSON.parse(localStorage.getItem('users')||'{}'); if(!users[name]) users[name]={friends:[],requests:[],journal:[],moods:[]}; localStorage.setItem('users',JSON.stringify(users)); welcome.textContent='Welcome '+name; loadData(); showPage('home'); }
+
+function logout(){ currentUser=null; showPage('login'); }
+
+// JOURNAL
+function saveJournal(){ let users=JSON.parse(localStorage.getItem('users')); users[currentUser].journal.push(starter.value+' '+journalText.value); localStorage.setItem('users',JSON.stringify(users)); journalText.value=''; loadData(); }
+
+function aiHelp(){ let text=journalText.value || "Give me a journaling idea"; let responses=["Try writing about something that made you smile today.","What is something stressing you right now?","Describe your ideal day.","What’s one small win today?"]; aiOutput.textContent = responses[Math.floor(Math.random()*responses.length)]; }
+
+// MOOD + GRAPH
+const moods=["😊","😌","😐","😢","😡"];
+let moodIndex=0;
+function changeMood(dir){ moodIndex=(moodIndex+dir+moods.length)%moods.length; moodIcon.textContent=moods[moodIndex]; }
+
+function lockMood(){ let users=JSON.parse(localStorage.getItem('users')); users[currentUser].moods.push(moodIndex); localStorage.setItem('users',JSON.stringify(users)); renderChart(); }
+
+function renderChart(){ let users=JSON.parse(localStorage.getItem('users')); let data=users[currentUser].moods.slice(-7);
+ new Chart(document.getElementById('chart'),{
+ type:'line',
+ data:{ labels:data.map((_,i)=>"Day "+(i+1)), datasets:[{ label:'Mood', data:data }] }
+ }); }
+
+// BREATHING
+let interval; function startBreathing(){ let t=4; clearInterval(interval); interval=setInterval(()=>{ timer.textContent=t; t--; if(t<0)t=4; },1000); }
+
+// AUDIO
+let audio; function playAudio(type){ stopAudio(); const sounds={ meditation:"https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3", nature:"https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3", rain:"https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3" }; audio=new Audio(sounds[type]); audio.loop=true; audio.play(); }
+function stopAudio(){ if(audio){ audio.pause(); audio=null; } }
+
+// FRIENDS
+function sendRequest(){ let users=JSON.parse(localStorage.getItem('users')); let target=friendInput.value; if(!users[target]) return alert('No user'); users[target].requests.push(currentUser); localStorage.setItem('users',JSON.stringify(users)); }
+
+function accept(i){ let users=JSON.parse(localStorage.getItem('users')); let req=users[currentUser].requests[i]; users[currentUser].friends.push(req); users[req].friends.push(currentUser); users[currentUser].requests.splice(i,1); localStorage.setItem('users',JSON.stringify(users)); loadData(); }
+
+function loadData(){ let users=JSON.parse(localStorage.getItem('users')); let u=users[currentUser]; entries.innerHTML=''; u.journal.forEach(e=>{ let li=document.createElement('li'); li.textContent=e; entries.appendChild(li); }); requests.innerHTML=''; u.requests.forEach((r,i)=>{ let d=document.createElement('div'); d.innerHTML=r+` <button onclick='accept(${i})'>Accept</button>`; requests.appendChild(d); }); friendsList.innerHTML=''; u.friends.forEach(f=>{ let d=document.createElement('div'); d.textContent=f; friendsList.appendChild(d); }); renderChart(); }
+
+showPage('login');
+</script>
+</body>
+</html>
